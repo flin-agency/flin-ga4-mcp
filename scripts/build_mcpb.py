@@ -50,16 +50,34 @@ def _copy_file(source: Path, destination: Path) -> None:
     shutil.copyfile(source, destination)
 
 
-def stage_bundle(root: Path, destination: Path, *, tag: str | None = None) -> dict:
+def stage_bundle(root: Path, destination: Path, *, tag: str | None = None, auto_update: bool = False) -> dict:
     version = release_version(root, tag)
     manifest = json.loads((root / "mcpb" / "manifest.template.json").read_text(encoding="utf-8"))
     manifest["version"] = version
+    if auto_update:
+        manifest["long_description"] += (
+            " This edition checks PyPI at every server start and runs the newest compatible stable "
+            "flin-ga4-mcp release. Restart Claude Desktop to apply updates. Internet access is required."
+        )
+        manifest["tools_generated"] = True
+        manifest["server"]["mcp_config"]["args"] = [
+            "run", "--no-config", "--no-project", "--python", "3.12",
+            "--default-index", "https://pypi.org/simple",
+            "--prerelease", "disallow", "--resolution", "highest",
+            "--upgrade-package", "flin-ga4-mcp", "--script", "${__dirname}/server.py",
+        ]
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    for name in ("pyproject.toml", "uv.lock", "README.md", "PRIVACY.md", "LICENSE", "SUPPORT.md"):
+    files = ("README.md", "PRIVACY.md", "LICENSE", "SUPPORT.md", "SECURITY.md")
+    if not auto_update:
+        files += ("pyproject.toml", "uv.lock")
+    for name in files:
         _copy_file(root / name, destination / name)
     _copy_file(root / "assets" / "icon.png", destination / "icon.png")
-    _copy_file(root / "mcpb" / "server.py", destination / "server.py")
+    entrypoint = "server_autoupdate.py" if auto_update else "server.py"
+    _copy_file(root / "mcpb" / entrypoint, destination / "server.py")
+    if auto_update:
+        return manifest
     source_dir = root / "src" / PACKAGE
     if source_dir.is_symlink():
         raise ValueError("The package directory must not be a symlink.")
@@ -71,7 +89,7 @@ def stage_bundle(root: Path, destination: Path, *, tag: str | None = None) -> di
     return manifest
 
 
-def build_bundle(root: Path, output_dir: Path, *, tag: str | None = None) -> Path:
+def build_bundle(root: Path, output_dir: Path, *, tag: str | None = None, auto_update: bool = False) -> Path:
     cli = root / "node_modules" / "@anthropic-ai" / "mcpb" / "dist" / "cli" / "cli.js"
     node = shutil.which("node")
     if node is None or not cli.is_file():
@@ -79,8 +97,9 @@ def build_bundle(root: Path, output_dir: Path, *, tag: str | None = None) -> Pat
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="flin-mcpb-build-") as temporary:
         staging = Path(temporary)
-        manifest = stage_bundle(root, staging, tag=tag)
-        output = output_dir.resolve() / f"{manifest['name']}-{manifest['version']}.mcpb"
+        manifest = stage_bundle(root, staging, tag=tag, auto_update=auto_update)
+        suffix = "-auto-update" if auto_update else ""
+        output = output_dir.resolve() / f"{manifest['name']}-{manifest['version']}{suffix}.mcpb"
         subprocess.run([node, str(cli), "validate", str(staging / "manifest.json")], check=True)
         subprocess.run([node, str(cli), "pack", str(staging), str(output)], check=True)
         expected = {path.relative_to(staging).as_posix() for path in staging.rglob("*") if path.is_file()}
@@ -88,8 +107,11 @@ def build_bundle(root: Path, output_dir: Path, *, tag: str | None = None) -> Pat
             actual = {item.filename for item in archive.infolist() if not item.is_dir()}
             if actual != expected:
                 raise RuntimeError("Packed files differ from the runtime allowlist.")
-    checksum = hashlib.sha256(output.read_bytes()).hexdigest()
-    (output_dir / "SHA256SUMS").write_text(f"{checksum}  {output.name}\n", encoding="utf-8")
+    checksums = "".join(
+        f"{hashlib.sha256(bundle.read_bytes()).hexdigest()}  {bundle.name}\n"
+        for bundle in sorted(output_dir.glob("*.mcpb"))
+    )
+    (output_dir / "SHA256SUMS").write_text(checksums, encoding="utf-8")
     return output
 
 
@@ -97,8 +119,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "dist" / "mcpb")
     parser.add_argument("--tag", help="Require the Git tag to match the project version.")
+    parser.add_argument("--auto-update", action="store_true", help="Build a PyPI-backed launcher that updates on each start")
     args = parser.parse_args()
-    print(build_bundle(ROOT, args.output_dir, tag=args.tag))
+    print(build_bundle(ROOT, args.output_dir, tag=args.tag, auto_update=args.auto_update))
 
 
 if __name__ == "__main__":

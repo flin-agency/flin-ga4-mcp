@@ -13,6 +13,7 @@ from .config import Settings, load_settings, resolve_token_path
 GA4_SCOPES = (
     "https://www.googleapis.com/auth/analytics.readonly",
 )
+MAX_TOKEN_BYTES = 128 * 1024
 
 
 class AuthenticationError(RuntimeError):
@@ -25,19 +26,47 @@ class AuthenticationRequiredError(AuthenticationError):
 
 def _load_token_info(token_path: Path) -> dict[str, Any]:
     try:
-        info = json.loads(token_path.read_text(encoding="utf-8"))
+        _validate_token_dir(token_path.parent)
+        if token_path.is_symlink():
+            raise AuthenticationError("Refusing to read a symlinked token file.")
+        # Check the opened file, not just its path; nonblocking mode also prevents
+        # a substituted FIFO from hanging the server before it can be rejected.
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(token_path, flags)
+        try:
+            token_stat = os.fstat(fd)
+            if not stat.S_ISREG(token_stat.st_mode) or token_stat.st_nlink != 1:
+                raise AuthenticationError("Token storage must be a regular, unshared file.")
+            if os.name != "nt" and (
+                token_stat.st_uid != os.getuid() or token_stat.st_mode & 0o077
+            ):
+                raise AuthenticationError("Token files must be owned by you with owner-only permissions (0600).")
+            with os.fdopen(fd, "rb", closefd=False) as handle:
+                raw = handle.read(MAX_TOKEN_BYTES + 1)
+        finally:
+            os.close(fd)
+        if len(raw) > MAX_TOKEN_BYTES:
+            raise AuthenticationError("Token file exceeds the supported size.")
+        info = json.loads(raw.decode("utf-8"))
         if not isinstance(info, dict):
             raise AuthenticationError("Token file must contain a JSON object.")
         return info
     except FileNotFoundError as exc:
         raise AuthenticationRequiredError("No token file found.") from exc
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise AuthenticationError("Token file is not valid JSON.") from exc
+    except OSError as exc:
+        raise AuthenticationError("Cannot securely read the token file. Check storage permissions.") from exc
 
 
 def _build_credentials_from_info(
     info: dict[str, Any], scopes: tuple[str, ...]
 ) -> Any:
+    saved_scopes = info.get("scopes")
+    if not isinstance(saved_scopes, list) or saved_scopes != list(scopes):
+        raise AuthenticationError("Stored credentials must have only the Analytics read-only scope. Sign in again.")
+    if info.get("universe_domain", "googleapis.com") != "googleapis.com":
+        raise AuthenticationError("Stored credentials must use Google's public API domain.")
     try:
         from google.oauth2.credentials import Credentials
     except ImportError as exc:
@@ -96,17 +125,11 @@ def _run_installed_app_flow(settings: Settings) -> Any:
     )
 
 
-def _ensure_private_token_dir(token_path: Path) -> None:
-    token_dir = token_path.parent
+def _validate_token_dir(token_dir: Path) -> None:
     if token_dir.is_symlink():
         raise AuthenticationError(
             "Refusing to store credentials in a symlinked directory."
         )
-
-    try:
-        token_dir.mkdir(mode=0o700, parents=True)
-    except FileExistsError:
-        pass
 
     directory_stat = token_dir.lstat()
     if not stat.S_ISDIR(directory_stat.st_mode):
@@ -119,6 +142,20 @@ def _ensure_private_token_dir(token_path: Path) -> None:
                 "Token storage must be owned by the current user and must not "
                 "be writable by other users. Choose a dedicated private directory."
             )
+
+
+def _ensure_private_token_dir(token_path: Path) -> None:
+    try:
+        token_path.parent.mkdir(mode=0o700, parents=True)
+    except FileExistsError:
+        pass
+    _validate_token_dir(token_path.parent)
+
+
+def _validate_client(info: dict[str, Any], settings: Settings) -> None:
+    # Missing client IDs are rejected by Google's credential parser below.
+    if "client_id" in info and info["client_id"] != settings.client_id:
+        raise AuthenticationError("Stored credentials belong to another OAuth client. Sign in again.")
 
 
 def _write_credentials_atomically(token_json: str, token_path: Path) -> None:
@@ -142,8 +179,6 @@ def _write_credentials_atomically(token_json: str, token_path: Path) -> None:
             os.fsync(handle.fileno())
 
         os.replace(tmp_path, token_path)
-        if os.name != "nt":
-            os.chmod(token_path, 0o600)
     finally:
         try:
             tmp_path.unlink()
@@ -174,6 +209,7 @@ def get_credentials(
         save_credentials(credentials, token_path)
         return credentials
 
+    _validate_client(info, resolved_settings)
     credentials = _build_credentials_from_info(info, GA4_SCOPES)
 
     if getattr(credentials, "valid", False):
@@ -212,7 +248,7 @@ def describe_auth_state(
     resolved_settings = settings or load_settings()
     token_path = resolve_token_path(settings=resolved_settings, account=account)
 
-    if not token_path.exists():
+    if not token_path.exists() and not token_path.is_symlink():
         return {
             "status": "oauth_required",
             "has_token_file": False,
@@ -220,6 +256,7 @@ def describe_auth_state(
 
     try:
         info = _load_token_info(token_path)
+        _validate_client(info, resolved_settings)
         credentials = _build_credentials_from_info(info, GA4_SCOPES)
     except AuthenticationError as exc:
         return {

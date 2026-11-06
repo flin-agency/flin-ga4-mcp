@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling>=1.26.0"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
 name = "flin-ga4-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "Read-only Google Analytics 4 MCP server with local OAuth and multi-account support."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -16,6 +16,7 @@ dependencies = [
   "google-api-python-client>=2.170.0,<3",
   "google-auth>=2.40.0,<3",
   "google-auth-oauthlib>=1.2.0,<2",
+  "oauthlib>=4.0.1,<5",
   "google-auth-httplib2>=0.2.0,<1",
   "httplib2>=0.22.0,<1",
 ]
@@ -33,6 +34,9 @@ Issues = "https://github.com/flin-agency/flin-ga4-mcp/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/flin_ga4_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/scripts", "/mcpb", "/assets", "/README.md", "/PRIVACY.md", "/SUPPORT.md", "/SECURITY.md", "/LICENSE", "/pyproject.toml", "/uv.lock", "/package.json", "/package-lock.json", "/.nvmrc"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

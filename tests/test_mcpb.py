@@ -14,7 +14,7 @@ from scripts.build_mcpb import PACKAGE, ROOT, release_version, stage_bundle
 def bundle_source(tmp_path: Path) -> Path:
     root = tmp_path / "source"
     root.mkdir()
-    for filename in ("pyproject.toml", "uv.lock", "README.md", "PRIVACY.md", "LICENSE", "SUPPORT.md"):
+    for filename in ("pyproject.toml", "uv.lock", "README.md", "PRIVACY.md", "LICENSE", "SUPPORT.md", "SECURITY.md"):
         shutil.copyfile(ROOT / filename, root / filename)
     shutil.copytree(ROOT / "assets", root / "assets")
     shutil.copytree(ROOT / "mcpb", root / "mcpb")
@@ -36,7 +36,7 @@ def test_bundle_excludes_credentials_and_development_files(bundle_source: Path, 
 
     manifest = stage_bundle(bundle_source, staging)
 
-    expected = {"manifest.json", "pyproject.toml", "uv.lock", "README.md", "server.py", "PRIVACY.md", "LICENSE", "SUPPORT.md", "icon.png"}
+    expected = {"manifest.json", "pyproject.toml", "uv.lock", "README.md", "server.py", "PRIVACY.md", "LICENSE", "SUPPORT.md", "SECURITY.md", "icon.png"}
     expected.update(path.relative_to(bundle_source).as_posix() for path in (bundle_source / "src").rglob("*.py"))
     assert {path.relative_to(staging).as_posix() for path in staging.rglob("*") if path.is_file()} == expected
     assert all(b"credential-marker" not in path.read_bytes() for path in staging.rglob("*") if path.is_file())
@@ -77,3 +77,57 @@ def test_staged_manifest_references_existing_entrypoint(bundle_source: Path, tmp
     stage_bundle(bundle_source, staging)
     manifest = json.loads((staging / "manifest.json").read_text(encoding="utf-8"))
     assert (staging / manifest["server"]["entry_point"]).is_file()
+
+
+def test_auto_update_bundle_has_no_pinned_server(bundle_source: Path, tmp_path: Path) -> None:
+    staging = tmp_path / 'auto'
+    manifest = stage_bundle(bundle_source, staging, auto_update=True)
+    assert {p.name for p in staging.iterdir()} == {
+        'manifest.json', 'server.py', 'README.md', 'PRIVACY.md', 'LICENSE', 'SUPPORT.md', 'SECURITY.md', 'icon.png',
+    }
+    args = manifest['server']['mcp_config']['args']
+    assert '--no-project' in args and '--script' in args
+    assert args[args.index('--upgrade-package') + 1] == 'flin-ga4-mcp'
+    assert args[args.index('--default-index') + 1] == 'https://pypi.org/simple'
+    assert '--locked' not in args
+    assert manifest['tools_generated'] is True
+    assert 'flin-ga4-mcp>=0.2.1' in (staging / 'server.py').read_text()
+    assert manifest['name'] == 'flin-ga4-mcp'  # replaces existing extension, not a duplicate login
+
+
+def test_auto_update_picks_new_release_on_next_start(bundle_source: Path, tmp_path: Path) -> None:
+    """Exercise real uv resolution twice against local wheels, without PyPI or OAuth."""
+    import subprocess
+    import sys
+    import zipfile
+    if sys.version_info < (3, 12):
+        pytest.skip('The desktop launcher requires Python 3.12 or newer')
+    uv = shutil.which('uv')
+    if not uv:
+        pytest.skip('uv is required for the offline update integration test')
+    wheels = tmp_path / 'wheels'
+    wheels.mkdir()
+    def release(version):
+        info = f'flin_ga4_mcp-{version}.dist-info'
+        files = {
+            'flin_ga4_mcp/__init__.py': '',
+            'flin_ga4_mcp/server.py': f'def main():\n    print("running {version}")\n',
+            f'{info}/METADATA': f'Metadata-Version: 2.1\nName: flin-ga4-mcp\nVersion: {version}\n',
+            f'{info}/WHEEL': 'Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n',
+        }
+        files[f'{info}/RECORD'] = ''.join(f'{name},,\n' for name in files) + f'{info}/RECORD,,\n'
+        with zipfile.ZipFile(wheels / f'flin_ga4_mcp-{version}-py3-none-any.whl', 'w') as archive:
+            for name, content in files.items():
+                archive.writestr(name, content)
+    staging = tmp_path / 'auto'
+    manifest = stage_bundle(bundle_source, staging, auto_update=True)
+    args = [a.replace('${__dirname}', str(staging)) for a in manifest['server']['mcp_config']['args']]
+    args[args.index('--python') + 1] = sys.executable
+    args[1:1] = ['--no-index', '--find-links', str(wheels)]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('UV_', 'GOOGLE_', 'PYTHON'))}
+    env['UV_CACHE_DIR'] = str(tmp_path / 'uv-cache')
+    for version, expected in [('0.2.1', '0.2.1'), ('0.2.2', '0.2.2'), ('0.3.0rc1', '0.2.2')]:
+        release(version)
+        result = subprocess.run([uv, *args], env=env, capture_output=True, text=True, check=True, timeout=30)
+        assert result.stdout.strip() == f'running {expected}'
+        assert f'flin-ga4-mcp {expected} (PyPI auto-update)' in result.stderr

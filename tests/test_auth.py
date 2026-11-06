@@ -11,6 +11,15 @@ from flin_ga4_mcp.config import Settings
 from flin_ga4_mcp import auth
 
 
+@pytest.fixture(autouse=True)
+def private_test_files():
+    previous = os.umask(0o077)
+    try:
+        yield
+    finally:
+        os.umask(previous)
+
+
 class FakeCredentials:
     def __init__(
         self,
@@ -336,3 +345,66 @@ def test_token_file_requires_object(tmp_path, payload):
     path.write_text(payload)
     with pytest.raises(auth.AuthenticationError, match='JSON object'):
         auth._load_token_info(path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX filesystem protection")
+@pytest.mark.parametrize("kind", ["symlink", "dangling", "hardlink", "fifo", "readable", "writable", "directory"])
+def test_rejects_unsafe_token_reads(tmp_path, kind):
+    path = tmp_path / "token.json"
+    target = tmp_path / "target.json"
+    target.write_text('{"token":"private-marker"}')
+    if kind in {"symlink", "dangling"}:
+        path.symlink_to(target if kind == "symlink" else tmp_path / "missing")
+    elif kind == "hardlink":
+        os.link(target, path)
+    elif kind == "fifo":
+        os.mkfifo(path)
+    elif kind == "directory":
+        path.mkdir()
+    else:
+        path.write_text(target.read_text())
+        path.chmod(0o644 if kind == "readable" else 0o620)
+    with pytest.raises(auth.AuthenticationError):
+        auth._load_token_info(path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX filesystem protection")
+def test_reads_reject_unsafe_parent_without_starting_oauth(tmp_path, monkeypatch):
+    path = tmp_path / "token.json"
+    path.write_text('{"token":"private-marker"}')
+    tmp_path.chmod(0o777)
+    monkeypatch.setattr(auth, "_run_installed_app_flow", lambda _: pytest.fail("Unexpected OAuth"))
+    with pytest.raises(auth.AuthenticationError, match="writable by other users"):
+        auth.get_credentials(settings=_settings(path))
+
+
+@pytest.mark.parametrize("payload", [b"\xff", b" " * (auth.MAX_TOKEN_BYTES + 1)])
+def test_rejects_invalid_or_oversized_token_data(tmp_path, payload):
+    path = tmp_path / "token.json"
+    path.write_bytes(payload)
+    with pytest.raises(auth.AuthenticationError):
+        auth._load_token_info(path)
+
+
+@pytest.mark.parametrize("scopes", [None, [], ["https://www.googleapis.com/auth/analytics"],
+    [*auth.GA4_SCOPES, "https://www.googleapis.com/auth/analytics.edit"]])
+def test_rejects_missing_or_broader_cached_scopes(scopes):
+    with pytest.raises(auth.AuthenticationError, match="read-only scope"):
+        auth._build_credentials_from_info({"scopes": scopes}, auth.GA4_SCOPES)
+
+
+def test_loads_real_readonly_credentials_with_fixed_google_endpoint():
+    info = {"client_id": "id", "client_secret": "secret", "refresh_token": "refresh",
+            "scopes": list(auth.GA4_SCOPES), "token_uri": "https://example.invalid/token"}
+    credentials = auth._build_credentials_from_info(info, auth.GA4_SCOPES)
+    assert credentials.token_uri == "https://oauth2.googleapis.com/token"
+    assert credentials.scopes == auth.GA4_SCOPES
+
+
+def test_rejects_token_for_different_oauth_client(tmp_path, monkeypatch):
+    path = tmp_path / "token.json"
+    path.write_text(json.dumps({"client_id": "other-client"}))
+    monkeypatch.setattr(auth, "_build_credentials_from_info", lambda *_: pytest.fail("Token must be rejected first"))
+    with pytest.raises(auth.AuthenticationError, match="another OAuth client"):
+        auth.get_credentials(settings=_settings(path), interactive=False)
+    assert auth.describe_auth_state(settings=_settings(path))["status"] == "invalid_token_file"

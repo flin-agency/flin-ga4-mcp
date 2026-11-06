@@ -28,6 +28,8 @@
       "command": "uv",
       "args": [
         "run",
+        "--no-config",
+        "--no-sources",
         "--directory",
         "${__dirname}",
         "--locked",

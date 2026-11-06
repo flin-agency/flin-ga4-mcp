@@ -1,4 +1,4 @@
-"""Smoke-test a locally built bundle with its locked Python runtime and real MCP stdio."""
+"""Smoke-test a locally built bundle using its actual manifest command and real MCP stdio."""
 from __future__ import annotations
 
 import argparse
@@ -24,15 +24,18 @@ async def check_bundle(bundle: Path) -> None:
             archive.extractall(root)
         manifest = json.loads((root / 'manifest.json').read_text())
         env = {key: value for key, value in os.environ.items() if not key.startswith('GOOGLE_')}
+        config = manifest['server']['mcp_config']
         params = StdioServerParameters(
-            command='uv', args=['run', '--directory', str(root), '--locked', '--no-dev',
-                                '--python', '3.12', str(root / 'server.py')], env=env,
+            command=config['command'],
+            args=[arg.replace('${__dirname}', str(root)) for arg in config['args']], env=env,
         )
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=120)) as session:
                 await session.initialize()
                 listing = await session.list_tools()
-                if {t.name for t in listing.tools} != {t['name'] for t in manifest['tools']}:
+                actual = {t.name for t in listing.tools}
+                expected = {t['name'] for t in manifest['tools']}
+                if (not expected <= actual if manifest.get('tools_generated') else actual != expected):
                     raise RuntimeError('Bundle manifest and discovered tools differ')
                 result = await session.call_tool('health_check', {})
                 if result.isError or result.structuredContent['status'] != 'missing_configuration':
@@ -42,5 +45,10 @@ async def check_bundle(bundle: Path) -> None:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('bundle', type=Path)
-    asyncio.run(check_bundle(parser.parse_args().bundle))
+    parser.add_argument('bundle', type=Path, nargs='+')
+    parser.add_argument('--fixed-only', action='store_true', help='Skip PyPI launchers before publication')
+    args = parser.parse_args()
+    for bundle in args.bundle:
+        if args.fixed_only and bundle.name.endswith('-auto-update.mcpb'):
+            continue
+        asyncio.run(check_bundle(bundle))

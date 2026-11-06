@@ -44,14 +44,46 @@ settings, events, audiences or permissions can be written by this server.
 
 ### Claude Desktop extension
 
-Build `dist/mcpb/flin-ga4-mcp-0.2.0.mcpb` as described below and open it in a Claude Desktop
-version supporting MCPB's UV runtime. Enter the OAuth client ID, secret and optional
-property ID in the install form. Python/dependencies are managed by the runtime.
-The bundle contains a fixed server version and lockfile, with no credentials.
+Download **[flin-ga4-mcp-0.2.1.mcpb](https://github.com/flin-agency/flin-ga4-mcp/releases/download/v0.2.1/flin-ga4-mcp-0.2.1.mcpb)** from the [GitHub release](https://github.com/flin-agency/flin-ga4-mcp/releases/tag/v0.2.1).
+It supports Apple Silicon and Intel Macs with a current Claude Desktop version supporting
+MCPB's UV runtime. Python/dependencies are managed by Claude; no terminal setup is needed.
 
-Once a release has been published, bundles will be available from
+1. Open Claude Desktop → Settings → Desktop app → Extensions → Manage
+   (or Settings → Extensions in the older layout).
+2. Choose **Install Extension…** in the advanced settings and select the downloaded `.mcpb`.
+3. Enter your Google Desktop OAuth client ID, client secret and optional numeric GA4 property ID.
+4. Enable the extension and ask Claude to run `health_check`, then `list_properties`.
+5. Complete Google sign-in in your browser when the first data tool opens it.
+
+You still need your own Google OAuth client, the two enabled Analytics APIs and GA4 access
+as described above. An organization-managed Claude installation may restrict custom extensions.
+The package is not code-signed; `SHA256SUMS` is included in the release for download integrity.
+The standard bundle contains a fixed server version and lockfile, with no credentials.
+
+For automatic server updates, install **`flin-ga4-mcp-0.2.1-auto-update.mcpb`** instead.
+This edition contains a small launcher and downloads `flin-ga4-mcp` from PyPI. On every
+server start, uv refreshes the package and selects the newest compatible stable release.
+Restart Claude Desktop to apply a newly published PyPI version; running sessions do not
+change midway. Internet access is required to check/download updates, and initial startup
+may take longer. If PyPI is unavailable, startup can fail; there is no silent fallback.
+The installer version and downloaded server version are independent. Automatic updates trust
+future publisher releases and newly resolved dependencies; they are outside this version’s
+security review. Use the standard bundle when you need fixed, reviewed runtime dependencies.
+
+Install the auto-update bundle over the existing extension (same extension ID), keep the
+OAuth settings, then restart Claude Desktop. Existing tokens use the same storage paths.
+The startup log reports the actual downloaded server version. Future server tools are
+advertised through MCP at startup. Changes to the launcher, installer settings or its Python
+runtime can still require a new desktop package. To return to a fixed version, install the
+standard bundle for the desired release.
+
+Build the auto-update variant with `uv run python scripts/build_mcpb.py --auto-update`.
+The implementation uses [uv script dependencies](https://docs.astral.sh/uv/guides/scripts/)
+and `--upgrade-package flin-ga4-mcp` (which also refreshes that package).
+
+Both installer editions are available from
 [GitHub Releases](https://github.com/flin-agency/flin-ga4-mcp/releases).
-For the published version, use `uvx flin-ga4-mcp@0.2.0` instead of the source-checkout command.
+For the published version, use `uvx flin-ga4-mcp@0.2.1` instead of the source-checkout command.
 Keep the same OAuth environment variables. The desktop bundle works on Apple Silicon and
 Intel Macs; Claude Desktop’s UV runtime selects the matching Python interpreter.
 
@@ -253,10 +285,14 @@ Tokens are separate from other Flin MCPs, because GA4 uses its own OAuth scope:
 Named accounts use `<alias>.json` next to the default token unless overridden. New token
 folders and files receive owner-only permissions on POSIX systems. Tokens are local JSON,
 **not encrypted**. Existing folders must be owned by the user and not writable by others.
+Token reads reject symlinks, hard links, non-regular files and files readable by other users.
+Cached credentials must match the configured OAuth client and carry only the read-only scope.
+If upgrading with a manually copied token, use owner-only permissions (`chmod 600` on the
+specific token file), or delete it and sign in again.
 Do not share token directories between different MCP services. Delete the relevant token
 and sign in again to change the selected Google account or OAuth client.
 
-See [PRIVACY.md](PRIVACY.md) and [SUPPORT.md](SUPPORT.md).
+See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) and [SUPPORT.md](SUPPORT.md).
 
 ## Development
 

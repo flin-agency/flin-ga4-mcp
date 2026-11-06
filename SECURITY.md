@@ -37,14 +37,29 @@ plus the pinned build backend) found no known vulnerabilities. Bandit reported f
 false positives: the public Google token endpoint and three boolean token-presence flags;
 none is a hardcoded credential. Gitleaks found no secrets in the repository history.
 
-## Known build-only finding
+## Build dependency removed in 0.2.2 (2026-11-06)
 
-`npm audit` reports [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
-in Zod, inherited by `@anthropic-ai/mcpb` 2.1.2. npm reports no compatible upstream fix.
-This can exhaust memory when validating malicious input. The CLI is used only to validate
-this repository's small, reviewed manifest. It is not a server dependency and no Node/npm
-packages are shipped in the desktop bundle or Python wheel. Do not validate third-party
-manifests in this build environment. The npm `tmp` override remains in place.
+The Zod advisory [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
+was inherited through `@anthropic-ai/mcpb` in the 0.2.1 build environment. Version 0.2.2
+removes that CLI, its entire npm dependency tree and Node.js from the build/release process.
+The application does not use or vendor Zod. This is removal of the vulnerable dependency,
+not an audit exception or severity downgrade.
+
+The replacement uses Python `zipfile` and `jsonschema`, validating the official vendored
+MCPB 0.4 schema (MIT license and provenance in `mcpb/schema`). Manifest input is capped at
+64 KiB; files are allowlisted and archives have reproducible ordering, timestamps and modes.
+Regression tests build without Node on PATH, reject invalid/oversized manifests and verify
+that an unchanged launcher picks a newer stable package but ignores prereleases.
+
+Auto-update is the default installer. Release jobs must publish to PyPI, verify exact file
+hashes and start that installer from PyPI with an empty cache and the expected server version
+before creating a GitHub release. `health_check` exposes the running `server_version` without
+network calls or access to Google credentials.
+
+Local verification for 0.2.2: 164 tests pass, the Python-only installer starts on macOS,
+and all 70 applicable runtime/development packages in the lockfile pass `pip-audit` with
+no known vulnerabilities. The real PyPI updater is checked by the release workflow after
+publication, separately from the local update simulation.
 
 ## Security boundaries
 
@@ -58,7 +73,7 @@ manifests in this build environment. The npm `tmp` override remains in place.
 - Report/configuration/audit results go to the chosen MCP client and may contain personal
   data. Treat all returned text, including dimension values and annotations, as untrusted.
 - The auto-update edition downloads future stable releases from PyPI at startup. Those
-  releases and their dependencies are outside this review. The fixed bundle is the default.
+  releases and their dependencies are outside this review. The auto-update bundle is the default; use the optional fixed edition for a locked version.
 - Packages are not code-signed. Checksums detect corrupted downloads; they do not provide
   independent publisher authentication if the GitHub account is compromised.
 - Live Google login, property permissions and actual report results must be verified with

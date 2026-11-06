@@ -44,7 +44,8 @@ settings, events, audiences or permissions can be written by this server.
 
 ### Claude Desktop extension
 
-Download **[flin-ga4-mcp-0.2.1.mcpb](https://github.com/flin-agency/flin-ga4-mcp/releases/download/v0.2.1/flin-ga4-mcp-0.2.1.mcpb)** from the [GitHub release](https://github.com/flin-agency/flin-ga4-mcp/releases/tag/v0.2.1).
+Download **[flin-ga4-mcp.mcpb](https://github.com/flin-agency/flin-ga4-mcp/releases/latest/download/flin-ga4-mcp.mcpb)** — the default installer with automatic PyPI updates.
+The same installer is available with a versioned filename in [GitHub Releases](https://github.com/flin-agency/flin-ga4-mcp/releases).
 It supports Apple Silicon and Intel Macs with a current Claude Desktop version supporting
 MCPB's UV runtime. Python/dependencies are managed by Claude; no terminal setup is needed.
 
@@ -58,34 +59,31 @@ MCPB's UV runtime. Python/dependencies are managed by Claude; no terminal setup 
 You still need your own Google OAuth client, the two enabled Analytics APIs and GA4 access
 as described above. An organization-managed Claude installation may restrict custom extensions.
 The package is not code-signed; `SHA256SUMS` is included in the release for download integrity.
-The standard bundle contains a fixed server version and lockfile, with no credentials.
+The default installer contains a small launcher. On every server start, uv checks PyPI and
+installs the newest compatible stable `flin-ga4-mcp` release. **Restart Claude Desktop to
+apply new server versions; no new extension installation is needed for server updates.**
+A running session keeps its version until it restarts. `health_check.server_version` and the
+startup log show the server version actually loaded from PyPI, independently of the installer
+version displayed by Claude. New tools are discovered through MCP at startup.
 
-For automatic server updates, install **`flin-ga4-mcp-0.2.1-auto-update.mcpb`** instead.
-This edition contains a small launcher and downloads `flin-ga4-mcp` from PyPI. On every
-server start, uv refreshes the package and selects the newest compatible stable release.
-Restart Claude Desktop to apply a newly published PyPI version; running sessions do not
-change midway. Internet access is required to check/download updates, and initial startup
-may take longer. If PyPI is unavailable, startup can fail; there is no silent fallback.
-The installer version and downloaded server version are independent. Automatic updates trust
-future publisher releases and newly resolved dependencies; they are outside this version’s
-security review. Use the standard bundle when you need fixed, reviewed runtime dependencies.
+If you installed the **fixed 0.2.1 installer**, install this default bundle over it **once**
+(same extension ID). Keep your OAuth settings; existing tokens use the same storage paths.
+The old `0.2.1-auto-update.mcpb` already receives new compatible server versions from PyPI.
 
-Install the auto-update bundle over the existing extension (same extension ID), keep the
-OAuth settings, then restart Claude Desktop. Existing tokens use the same storage paths.
-The startup log reports the actual downloaded server version. Future server tools are
-advertised through MCP at startup. Changes to the launcher, installer settings or its Python
-runtime can still require a new desktop package. To return to a fixed version, install the
-standard bundle for the desired release.
+Internet access is required to check/download updates. If PyPI is unavailable, startup can
+fail; there is no silent fallback to an outdated server. Future publisher releases and their
+resolved dependencies are trusted automatically. Changes to the launcher, install form or
+required Python runtime can still require a new extension; normal server/tool fixes do not.
+Every release is tested through this Python 3.12 launcher before the GitHub download appears.
 
-Build the auto-update variant with `uv run python scripts/build_mcpb.py --auto-update`.
-The implementation uses [uv script dependencies](https://docs.astral.sh/uv/guides/scripts/)
-and `--upgrade-package flin-ga4-mcp` (which also refreshes that package).
+For an intentionally fixed version, choose the optional `flin-ga4-mcp-0.2.2-fixed.mcpb`.
+That edition includes the server and `uv.lock` and does not update from PyPI.
 
-Both installer editions are available from
-[GitHub Releases](https://github.com/flin-agency/flin-ga4-mcp/releases).
-For the published version, use `uvx flin-ga4-mcp@0.2.1` instead of the source-checkout command.
-Keep the same OAuth environment variables. The desktop bundle works on Apple Silicon and
-Intel Macs; Claude Desktop’s UV runtime selects the matching Python interpreter.
+Build the default installer with `uv run python scripts/build_mcpb.py`; add `--fixed` for
+the fixed edition. The updater uses [uv script dependencies](https://docs.astral.sh/uv/guides/scripts/)
+and `--upgrade-package flin-ga4-mcp`, which refreshes that package's index information.
+For other MCP clients, use `uvx --upgrade-package flin-ga4-mcp flin-ga4-mcp` with the same
+OAuth environment variables, or `uvx flin-ga4-mcp@0.2.2` to select a fixed release.
 
 ## Tools
 
@@ -306,21 +304,23 @@ uv run python -m compileall -q src
 uv build
 uv run twine check dist/*.whl dist/*.tar.gz
 
-# Optional Claude Desktop bundle (Node.js 20+):
-npm ci --ignore-scripts
+# Claude Desktop bundles (Python only):
 uv run python scripts/build_mcpb.py
-uv run python scripts/check_mcpb.py dist/mcpb/*.mcpb
+uv run python scripts/build_mcpb.py --fixed
+# Before publishing: test the fixed bundle; pytest tests auto-upgrades using local wheels.
+uv run python scripts/check_mcpb.py --fixed-only dist/mcpb/*.mcpb
+# After publishing to PyPI: test the real default updater against the expected version.
+uv run python scripts/check_mcpb.py --expected-version 0.2.2 dist/mcpb/flin-ga4-mcp.mcpb
 ```
 
 `.env` is loaded only when explicitly passed with `--env-file`. Never commit credentials.
 Tests use mocked Google services and real MCP stdio discovery; a live Google login is
 separately required to verify your own access and actual report results.
 
-The optional MCPB build CLI currently has an upstream npm audit finding in its Zod 3
-validator, with no compatible upstream fix. It is used only on this repository’s own
-manifest during builds; Node dependencies are not included in the Python server or desktop
-bundle. Do not use this build environment to validate untrusted third-party manifests.
-The patched `tmp` dependency is enforced through an npm override.
+Desktop archives are built with Python's ZIP library and validated against the vendored official
+MCPB 0.4 JSON Schema. There is no npm dependency tree, Zod, Node.js requirement or external
+pack command. The former vulnerable build dependency has been removed. Archive timestamps,
+permissions and ordering are deterministic; only allowlisted files are included.
 
 Architecture: `config.py` loads settings/account paths; `auth.py` handles OAuth/token files;
 `analytics.py` validates requests and maps GA responses; `server.py` exposes annotated
@@ -340,16 +340,27 @@ read-only tools and sanitizes errors. Stdout is reserved for the MCP protocol.
 
 ## Release
 
-CI runs tests on Linux, macOS and Windows, checks distributions and validates/builds the desktop
-bundle. Tag-triggered releases publish the tested distributions using PyPI Trusted Publishing
-and attach the bundle/checksum to GitHub Releases. Manual release runs only build artifacts.
+CI runs tests on Linux, macOS and Windows, audits dependencies and builds both desktop editions.
+Every release tag `vX.Y.Z` follows the same required chain:
 
-Before the first release, configure a PyPI Trusted Publisher (or pending publisher) for:
-owner `flin-agency`, repository `flin-ga4-mcp`, workflow `release.yml`, environment `pypi`.
-Create the GitHub `pypi` environment and its desired protection rules.
+1. Test and audit the source, build Python distributions and both MCPB editions, and smoke-test the fixed bundle.
+2. Publish the wheel and source archive to PyPI with Trusted Publishing.
+3. Compare the published PyPI hashes with this build and start the default auto-update installer
+   with a fresh cache, requiring `health_check.server_version` to equal `X.Y.Z`.
+4. Only then publish the GitHub release, installers and `SHA256SUMS`.
 
-Update `pyproject.toml` and `src/flin_ga4_mcp/__init__.py`, run `uv lock`, run all checks, then
-commit and push an explicit matching `vX.Y.Z` tag. No release tag is created by setup.
+The stable download URL is `/releases/latest/download/flin-ga4-mcp.mcpb`. Each release also
+contains versioned default and `-fixed.mcpb` files. Publishing or verification failures stop
+the chain. Reruns may skip existing PyPI files, but the following hash check must still pass.
+Manual workflow runs must select an existing release **tag**; branch runs fail instead of
+silently omitting PyPI or installer publication. Ordinary development commits run CI only.
+
+PyPI Trusted Publisher configuration: owner `flin-agency`, repository `flin-ga4-mcp`, workflow
+`release.yml`, environment `pypi`. Keep this configuration when changing the workflow.
+
+For a release, update `pyproject.toml`, `src/flin_ga4_mcp/__init__.py` and `RELEASE_NOTES.md`,
+run `uv lock` and the checks, then commit and push the matching `vX.Y.Z` tag. Keep the
+launcher compatible with Python 3.12 so already-installed extensions continue updating.
 
 ## Official references
 

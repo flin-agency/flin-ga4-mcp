@@ -8,7 +8,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from . import analytics
+from . import analytics, __version__
 from .auth import AuthenticationError, AuthenticationRequiredError, describe_auth_state
 from .config import ConfigurationError, load_settings, missing_required_env_vars
 
@@ -97,10 +97,12 @@ def health_check(account: str | None = None) -> dict[str, Any]:
     """Check local config and saved login state; no network, refresh, or browser login."""
     missing = missing_required_env_vars()
     if missing:
-        return {"ok": False, "status": "missing_configuration", "missing_env_vars": missing}
+        return {"ok": False, "status": "missing_configuration", "missing_env_vars": missing,
+                "server_version": __version__}
     settings = load_settings()
     state = describe_auth_state(settings=settings, account=account)
     return {
+        "server_version": __version__,
         "ok": state["status"] in {"ready", "refreshable"},
         "status": state["status"], "has_token_file": state["has_token_file"],
         "default_property_id": settings.default_property_id,

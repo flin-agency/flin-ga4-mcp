@@ -14,6 +14,7 @@ from mcp.client.stdio import stdio_client
 from mcp.server.fastmcp.exceptions import ToolError
 
 from flin_ga4_mcp import server
+from flin_ga4_mcp import __version__
 
 
 TOOLS = {'health_check', 'list_properties', 'get_property', 'get_metadata', 'check_compatibility',
@@ -27,6 +28,7 @@ def test_health_without_config(monkeypatch):
     result = server.health_check()
     assert result['ok'] is False
     assert result['status'] == 'missing_configuration'
+    assert result['server_version'] == __version__
 
 
 def test_health_is_offline(monkeypatch, tmp_path):
@@ -86,6 +88,7 @@ def test_actual_stdio_protocol_and_tool_schemas(tmp_path):
                 result = await session.call_tool('health_check', {})
                 assert not result.isError
                 assert result.structuredContent['status'] == 'missing_configuration'
+                assert result.structuredContent['server_version'] == __version__
                 invalid = await session.call_tool('run_report', {'start_date': 'today', 'end_date': 'yesterday', 'metrics': ['sessions']})
                 assert invalid.isError
                 assert 'invalid_arguments' in invalid.content[0].text

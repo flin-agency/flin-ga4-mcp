@@ -1,0 +1,6 @@
+MCPB manifest JSON Schema v0.4, copied without changes from the official
+@anthropic-ai/mcpb 2.1.2 distribution, schemas/mcpb-manifest-v0.4.schema.json.
+Source project: https://github.com/modelcontextprotocol/mcpb
+Copyright 2025 Anthropic, PBC. See LICENSE in this directory (MIT).
+
+Only this data schema is vendored. No JavaScript, Zod or npm dependencies are used.

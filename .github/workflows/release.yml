@@ -5,10 +5,19 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  RELEASE_TAG: ${{ github.ref_name }}
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Require a release tag (also for manual runs)
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+        run: test "$REF_TYPE" = tag
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Secret scan
         uses: docker://zricethezav/gitleaks@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 # v8.28.0
@@ -17,33 +26,20 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version-file: .nvmrc
-          cache: npm
       - run: python -m pip install uv==0.10.11
       - run: uv sync --locked --extra dev
-      - name: Audit locked runtime dependencies
+      - name: Audit locked runtime and development dependencies
         run: |
-          uv export --locked --no-dev --no-emit-project -o runtime-requirements.txt > /dev/null
+          uv export --locked --all-extras --no-emit-project -o runtime-requirements.txt > /dev/null
           uvx pip-audit==2.10.1 -r runtime-requirements.txt --no-deps --disable-pip
-      - run: npm ci --ignore-scripts
       - run: uv run pytest
       - run: uv run python -m compileall -q src
       - run: uv build
       - run: uv run twine check dist/*.whl dist/*.tar.gz
-      - name: Build and validate desktop bundle/version
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          REF_TYPE: ${{ github.ref_type }}
+      - name: Build both installers (requires a matching vX.Y.Z tag)
         run: |
-          if [ "$REF_TYPE" = tag ]; then
-            uv run python scripts/build_mcpb.py --tag "$RELEASE_TAG"
-            uv run python scripts/build_mcpb.py --tag "$RELEASE_TAG" --auto-update
-          else
-            uv run python scripts/build_mcpb.py
-            uv run python scripts/build_mcpb.py --auto-update
-          fi
+          uv run python scripts/build_mcpb.py --tag "$RELEASE_TAG"
+          uv run python scripts/build_mcpb.py --tag "$RELEASE_TAG" --fixed
       - name: Smoke-test installed desktop bundle
         run: uv run python scripts/check_mcpb.py --fixed-only dist/mcpb/*.mcpb
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -52,7 +48,6 @@ jobs:
           path: dist/
           if-no-files-found: error
   publish-pypi:
-    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -69,9 +64,28 @@ jobs:
       - name: Remove desktop files from PyPI upload
         run: rm -r dist/mcpb
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
-  github-release:
-    if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          skip-existing: true
+  verify-pypi:
     needs: [build, publish-pypi]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-artifacts
+          path: dist/
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.10.11
+      - run: uv sync --locked --extra dev
+      - name: Verify published PyPI files match this build
+        run: uv run python scripts/check_pypi.py --version "${RELEASE_TAG#v}" --dist dist
+      - name: Start the actual auto-update installer from PyPI with an empty cache
+        run: uv run python scripts/check_mcpb.py --expected-version "${RELEASE_TAG#v}" dist/mcpb/flin-ga4-mcp.mcpb
+  github-release:
+    needs: [build, verify-pypi]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -86,4 +100,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" dist/*.whl dist/*.tar.gz dist/mcpb/* --verify-tag --title "$RELEASE_TAG — Security hardening and Mac desktop installer" --notes-file RELEASE_NOTES.md
+        run: gh release create "$RELEASE_TAG" dist/*.whl dist/*.tar.gz dist/mcpb/* --verify-tag --title "$RELEASE_TAG — Automatic PyPI updates for Claude Desktop" --notes-file RELEASE_NOTES.md

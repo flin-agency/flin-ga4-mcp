@@ -8,9 +8,11 @@ import json
 from pathlib import Path
 import re
 import shutil
-import subprocess
+import stat
 import tempfile
 import zipfile
+
+from jsonschema import Draft7Validator, FormatChecker
 
 try:
     import tomllib
@@ -50,7 +52,17 @@ def _copy_file(source: Path, destination: Path) -> None:
     shutil.copyfile(source, destination)
 
 
-def stage_bundle(root: Path, destination: Path, *, tag: str | None = None, auto_update: bool = False) -> dict:
+def validate_manifest(root: Path, manifest: dict) -> None:
+    if len(json.dumps(manifest).encode("utf-8")) > 65536:
+        raise ValueError("Manifest exceeds the 64 KiB build limit.")
+    schema = json.loads((root / "mcpb/schema/mcpb-manifest-v0.4.schema.json").read_text())
+    Draft7Validator.check_schema(schema)
+    Draft7Validator(schema, format_checker=FormatChecker()).validate(manifest)
+    if manifest.get("manifest_version") != "0.4":
+        raise ValueError("This builder requires MCPB manifest version 0.4.")
+
+
+def stage_bundle(root: Path, destination: Path, *, tag: str | None = None, auto_update: bool = True) -> dict:
     version = release_version(root, tag)
     manifest = json.loads((root / "mcpb" / "manifest.template.json").read_text(encoding="utf-8"))
     manifest["version"] = version
@@ -66,6 +78,7 @@ def stage_bundle(root: Path, destination: Path, *, tag: str | None = None, auto_
             "--prerelease", "disallow", "--resolution", "highest",
             "--upgrade-package", "flin-ga4-mcp", "--script", "${__dirname}/server.py",
         ]
+    validate_manifest(root, manifest)
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     files = ("README.md", "PRIVACY.md", "LICENSE", "SUPPORT.md", "SECURITY.md")
@@ -89,24 +102,28 @@ def stage_bundle(root: Path, destination: Path, *, tag: str | None = None, auto_
     return manifest
 
 
-def build_bundle(root: Path, output_dir: Path, *, tag: str | None = None, auto_update: bool = False) -> Path:
-    cli = root / "node_modules" / "@anthropic-ai" / "mcpb" / "dist" / "cli" / "cli.js"
-    node = shutil.which("node")
-    if node is None or not cli.is_file():
-        raise RuntimeError("Install Node.js and run npm ci --ignore-scripts before building.")
+def build_bundle(root: Path, output_dir: Path, *, tag: str | None = None, auto_update: bool = True) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="flin-mcpb-build-") as temporary:
         staging = Path(temporary)
         manifest = stage_bundle(root, staging, tag=tag, auto_update=auto_update)
-        suffix = "-auto-update" if auto_update else ""
+        suffix = "" if auto_update else "-fixed"
         output = output_dir.resolve() / f"{manifest['name']}-{manifest['version']}{suffix}.mcpb"
-        subprocess.run([node, str(cli), "validate", str(staging / "manifest.json")], check=True)
-        subprocess.run([node, str(cli), "pack", str(staging), str(output)], check=True)
         expected = {path.relative_to(staging).as_posix() for path in staging.rglob("*") if path.is_file()}
+        # MCPB is a ZIP archive. Fixed metadata makes rebuilds reproducible and
+        # prevents local filesystem permissions from leaking into the installer.
+        with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name in sorted(expected):
+                entry = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+                entry.create_system = 3
+                entry.external_attr = (stat.S_IFREG | 0o644) << 16
+                archive.writestr(entry, (staging / name).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
         with zipfile.ZipFile(output) as archive:
             actual = {item.filename for item in archive.infolist() if not item.is_dir()}
             if actual != expected:
                 raise RuntimeError("Packed files differ from the runtime allowlist.")
+    if auto_update:
+        shutil.copyfile(output, output_dir / "flin-ga4-mcp.mcpb")
     checksums = "".join(
         f"{hashlib.sha256(bundle.read_bytes()).hexdigest()}  {bundle.name}\n"
         for bundle in sorted(output_dir.glob("*.mcpb"))
@@ -119,9 +136,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "dist" / "mcpb")
     parser.add_argument("--tag", help="Require the Git tag to match the project version.")
-    parser.add_argument("--auto-update", action="store_true", help="Build a PyPI-backed launcher that updates on each start")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--fixed", action="store_true", help="Build the optional locked-version installer")
+    variants.add_argument("--auto-update", action="store_true", help="Build the default PyPI auto-update installer")
     args = parser.parse_args()
-    print(build_bundle(ROOT, args.output_dir, tag=args.tag, auto_update=args.auto_update))
+    print(build_bundle(ROOT, args.output_dir, tag=args.tag, auto_update=not args.fixed))
 
 
 if __name__ == "__main__":

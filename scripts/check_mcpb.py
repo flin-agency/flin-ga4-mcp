@@ -14,7 +14,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-async def check_bundle(bundle: Path) -> None:
+async def check_bundle(bundle: Path, *, fixed_only: bool = False, expected_version: str | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix='flin-ga4-smoke-') as directory:
         root = Path(directory)
         with zipfile.ZipFile(bundle) as archive:
@@ -23,7 +23,12 @@ async def check_bundle(bundle: Path) -> None:
                     raise ValueError('Unsafe archive path')
             archive.extractall(root)
         manifest = json.loads((root / 'manifest.json').read_text())
-        env = {key: value for key, value in os.environ.items() if not key.startswith('GOOGLE_')}
+        if fixed_only and manifest.get('tools_generated'):
+            return
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(('GOOGLE_', 'UV_', 'PYTHON')) and key != 'VIRTUAL_ENV'}
+        env['UV_CACHE_DIR'] = str(root / '.uv-cache')
+        env['PYTHONNOUSERSITE'] = '1'
         config = manifest['server']['mcp_config']
         params = StdioServerParameters(
             command=config['command'],
@@ -40,15 +45,17 @@ async def check_bundle(bundle: Path) -> None:
                 result = await session.call_tool('health_check', {})
                 if result.isError or result.structuredContent['status'] != 'missing_configuration':
                     raise RuntimeError('Bundle health check failed')
-        print(f'Bundle startup, tool discovery and offline health check passed: {bundle.name}')
+                actual_version = result.structuredContent.get('server_version')
+                if expected_version is not None and actual_version != expected_version:
+                    raise RuntimeError(f'Expected server {expected_version}, received {actual_version}')
+        print(f'Bundle startup, tool discovery and offline health check passed: {bundle.name} (server {actual_version})')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path, nargs='+')
     parser.add_argument('--fixed-only', action='store_true', help='Skip PyPI launchers before publication')
+    parser.add_argument('--expected-version', help='Require this version from the running server')
     args = parser.parse_args()
     for bundle in args.bundle:
-        if args.fixed_only and bundle.name.endswith('-auto-update.mcpb'):
-            continue
-        asyncio.run(check_bundle(bundle))
+        asyncio.run(check_bundle(bundle, fixed_only=args.fixed_only, expected_version=args.expected_version))

@@ -1,7 +1,7 @@
 # Privacy — flin GA4 MCP
 
 This MCP runs locally. It sends OAuth requests to Google and read-only Analytics requests to
-Google Analytics Admin/Data APIs. The optional auto-update desktop edition also contacts
+Google Analytics Admin/Data APIs. The default auto-update desktop edition also contacts
 PyPI/package download hosts to resolve and download the server and its dependencies on
 startup. OAuth credentials are not sent to PyPI. Returned analytics data is provided to the MCP client you
 choose and is subject to that client's privacy settings. The server does not send analytics

@@ -91,12 +91,12 @@ def test_auto_update_bundle_has_no_pinned_server(bundle_source: Path, tmp_path: 
     assert args[args.index('--default-index') + 1] == 'https://pypi.org/simple'
     assert '--locked' not in args
     assert manifest['tools_generated'] is True
-    assert 'flin-ga4-mcp>=0.2.2' in (staging / 'server.py').read_text()
+    assert 'flin-ga4-mcp>=0.2.3,<0.3' in (staging / 'server.py').read_text()
     assert manifest['name'] == 'flin-ga4-mcp'  # replaces existing extension, not a duplicate login
 
 
 def test_auto_update_picks_new_release_on_next_start(bundle_source: Path, tmp_path: Path) -> None:
-    """Exercise real uv resolution twice against local wheels, without PyPI or OAuth."""
+    """Reuse one installation/cache/settings across upgrades and rejected releases."""
     import subprocess
     import sys
     import zipfile
@@ -111,7 +111,14 @@ def test_auto_update_picks_new_release_on_next_start(bundle_source: Path, tmp_pa
         info = f'flin_ga4_mcp-{version}.dist-info'
         files = {
             'flin_ga4_mcp/__init__.py': '',
-            'flin_ga4_mcp/server.py': f'def main():\n    print("running {version}")\n',
+            'flin_ga4_mcp/server.py': (
+                'import os\nfrom pathlib import Path\n'
+                'def main():\n'
+                '    assert os.environ["GOOGLE_CLIENT_ID"] == "fixture-id"\n'
+                '    assert os.environ["GOOGLE_GA4_PROPERTY_ID"] == "123"\n'
+                '    assert Path(os.environ["GOOGLE_GA4_TOKEN_PATH"]).read_text() == "fixture-token"\n'
+                f'    print("running {version}")\n'
+            ),
             f'{info}/METADATA': f'Metadata-Version: 2.1\nName: flin-ga4-mcp\nVersion: {version}\n',
             f'{info}/WHEEL': 'Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n',
         }
@@ -126,11 +133,18 @@ def test_auto_update_picks_new_release_on_next_start(bundle_source: Path, tmp_pa
     args[1:1] = ['--no-index', '--find-links', str(wheels)]
     env = {k: v for k, v in os.environ.items() if not k.startswith(('UV_', 'GOOGLE_', 'PYTHON'))}
     env['UV_CACHE_DIR'] = str(tmp_path / 'uv-cache')
-    for version, expected in [('0.2.2', '0.2.2'), ('0.2.3', '0.2.3'), ('0.3.0rc1', '0.2.3')]:
+    token = tmp_path / 'login.json'
+    token.write_text('fixture-token')
+    env.update(GOOGLE_CLIENT_ID='fixture-id', GOOGLE_GA4_PROPERTY_ID='123', GOOGLE_GA4_TOKEN_PATH=str(token))
+    original_launcher = (staging / 'server.py').read_bytes()
+    for version, expected in [('0.2.3', '0.2.3'), ('0.2.4', '0.2.4'), ('0.2.5rc1', '0.2.4'),
+                              ('0.3.0', '0.2.4'), ('1.0.0', '0.2.4')]:
         release(version)
         result = subprocess.run([uv, *args], env=env, capture_output=True, text=True, check=True, timeout=30)
         assert result.stdout.strip() == f'running {expected}'
         assert f'flin-ga4-mcp {expected} (PyPI auto-update)' in result.stderr
+        assert (staging / 'server.py').read_bytes() == original_launcher
+        assert token.read_text() == 'fixture-token'
 
 
 def test_default_installer_updates_and_build_is_reproducible_without_node(bundle_source, tmp_path, monkeypatch):

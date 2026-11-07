@@ -15,7 +15,7 @@ from .config import ConfigurationError, load_settings, missing_required_env_vars
 mcp = FastMCP(
     name="flin-ga4-mcp",
     instructions=(
-        "Read-only Google Analytics 4 server. Start with health_check and list_properties. "
+        "Read-only Google Analytics 4 server. Start with connection_status and list_properties. "
         "Choose a numeric property ID; account selects a local Google-login alias, not a GA account ID. "
         "The first data call may open Google sign-in and save a local token. "
         "Use get_metadata/check_compatibility before custom reports. All report metric values are "
@@ -108,6 +108,48 @@ def health_check(account: str | None = None) -> dict[str, Any]:
         "default_property_id": settings.default_property_id,
         **({"account": account.strip()} if account is not None else {}),
     }
+
+
+@_tool("Check GA4 connection status", external=False)
+def connection_status(account: str | None = None) -> dict[str, Any]:
+    """Inspect local setup only: no browser, token refresh, API call or file writes.
+
+    A cached token cannot prove Google still accepts it: auth_status stays unknown.
+    live_access is always not_checked, even after a previous successful data call.
+    Use list_properties and get_property separately to verify actual Google access.
+    """
+    result = {
+        "server_version": __version__, "configuration_status": "incomplete",
+        "auth_status": "unknown", "live_access": "not_checked",
+        "next_step": "Enter the Desktop OAuth client ID and secret supplied by your administrator or password manager.",
+    }
+    if missing_required_env_vars():
+        return result
+    try:
+        settings = load_settings()
+        if settings.default_property_id:
+            analytics.property_name(settings.default_property_id, settings)
+    except (ConfigurationError, ValueError):
+        result["next_step"] = "Check the OAuth port and optional numeric GA4 property ID in your settings."
+        return result
+    result["configuration_status"] = "configured"
+    try:
+        state = describe_auth_state(settings=settings, account=account)
+    except ConfigurationError:
+        result["configuration_status"] = "incomplete"
+        result["next_step"] = "Choose a valid login alias, or omit account for the default login."
+        return result
+    except (AuthenticationError, OSError):
+        result["next_step"] = "Check local token-file permissions, then run connection_status again."
+        return result
+    if not state["has_token_file"]:
+        result["auth_status"] = "unauthenticated"
+        result["next_step"] = "Run list_properties and complete Google sign-in in your browser."
+    elif state["status"] == "invalid_token_file":
+        result["next_step"] = "Check token permissions or remove the selected invalid token, then run list_properties to sign in again."
+    else:
+        result["next_step"] = "Run list_properties, then get_property with your property ID to verify current Google access."
+    return result
 
 
 @_tool("List GA4 properties")

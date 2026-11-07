@@ -17,7 +17,7 @@ from flin_ga4_mcp import server
 from flin_ga4_mcp import __version__
 
 
-TOOLS = {'health_check', 'list_properties', 'get_property', 'get_metadata', 'check_compatibility',
+TOOLS = {'connection_status', 'health_check', 'list_properties', 'get_property', 'get_metadata', 'check_compatibility',
          'run_report', 'run_realtime_report', 'get_summary', 'get_traffic_sources', 'get_top_pages', 'get_events', 'get_property_configuration', 'list_property_annotations',
          'batch_run_reports', 'run_funnel_report', 'search_change_history', 'run_access_report'}
 
@@ -82,7 +82,7 @@ def test_actual_stdio_protocol_and_tool_schemas(tmp_path):
                 for tool in listing.tools:
                     assert tool.annotations.readOnlyHint is True
                     assert tool.annotations.destructiveHint is False
-                    assert tool.annotations.openWorldHint is (tool.name != 'health_check')
+                    assert tool.annotations.openWorldHint is (tool.name not in {'health_check', 'connection_status'})
                 report = next(t for t in listing.tools if t.name == 'run_report')
                 assert set(report.inputSchema['required']) == {'start_date', 'end_date', 'metrics'}
                 result = await session.call_tool('health_check', {})
@@ -111,3 +111,69 @@ def test_audit_permission_hints_are_sanitized(monkeypatch, name, kwargs, hint):
 def test_desktop_manifest_matches_live_tool_inventory():
     manifest = json.loads((Path(__file__).parents[1] / 'mcpb' / 'manifest.template.json').read_text())
     assert {tool['name'] for tool in manifest['tools']} == TOOLS
+
+
+def test_existing_022_tool_inputs_are_unchanged():
+    baseline = json.loads((Path(__file__).parent / 'fixtures/tools-0.2.2.json').read_text())
+    current = {tool.name: tool.inputSchema for tool in asyncio.run(server.mcp.list_tools())}
+    assert {name: current[name] for name in baseline} == baseline
+
+
+@pytest.fixture
+def offline_connection(monkeypatch, tmp_path):
+    from flin_ga4_mcp import auth
+    import socket
+    import webbrowser
+    monkeypatch.setenv('GOOGLE_CLIENT_ID', 'fixture-client')
+    monkeypatch.setenv('GOOGLE_CLIENT_SECRET', 'private-marker')
+    monkeypatch.setenv('GOOGLE_GA4_TOKEN_PATH', str(tmp_path / 'token.json'))
+    monkeypatch.setenv('GOOGLE_GA4_TOKEN_DIR', str(tmp_path))
+    monkeypatch.delenv('GOOGLE_GA4_OAUTH_PORT', raising=False)
+    monkeypatch.delenv('GOOGLE_GA4_PROPERTY_ID', raising=False)
+    def forbidden(*args, **kwargs):
+        pytest.fail('Status must not use network, browser, token refresh or write credentials')
+    for name in ('_run_installed_app_flow', '_refresh_credentials', 'save_credentials'):
+        monkeypatch.setattr(auth, name, forbidden)
+    monkeypatch.setattr(socket, 'create_connection', forbidden)
+    monkeypatch.setattr(webbrowser, 'open', forbidden)
+    return tmp_path
+
+
+@pytest.mark.parametrize('state', ['missing_config', 'absent', 'valid', 'expired', 'invalid', 'invalid_property', 'invalid_account'])
+def test_connection_status_is_offline_and_never_claims_live_auth(offline_connection, monkeypatch, state):
+    root = offline_connection
+    path = root / 'token.json'
+    if state == 'missing_config':
+        monkeypatch.delenv('GOOGLE_CLIENT_SECRET')
+    if state in {'valid', 'expired', 'invalid'}:
+        payload = {'token': 'private-marker', 'refresh_token': 'private-marker',
+                   'client_id': 'fixture-client', 'client_secret': 'private-marker',
+                   'scopes': ['https://www.googleapis.com/auth/analytics.readonly'],
+                   'expiry': '2099-01-01T00:00:00Z' if state == 'valid' else '2020-01-01T00:00:00Z'}
+        path.write_text(json.dumps(payload) if state != 'invalid' else '{broken private-marker')
+        path.chmod(0o600)
+    if state == 'invalid_property':
+        monkeypatch.setenv('GOOGLE_GA4_PROPERTY_ID', 'G-private-marker')
+    before = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+    result = server.connection_status(account='../private-marker' if state == 'invalid_account' else None)
+    incomplete = state in {'missing_config', 'invalid_property', 'invalid_account'}
+    assert result['configuration_status'] == ('incomplete' if incomplete else 'configured')
+    assert result['auth_status'] == ('unauthenticated' if state == 'absent' else 'unknown')
+    assert result['live_access'] == 'not_checked'
+    assert result['server_version'] == __version__
+    assert result['next_step']
+    assert 'private-marker' not in json.dumps(result) and str(root) not in json.dumps(result)
+    assert before == {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+
+
+def test_connection_status_respects_named_login_and_unreadable_storage(offline_connection, monkeypatch):
+    from flin_ga4_mcp.auth import AuthenticationError
+    calls = []
+    def inspect(**kwargs):
+        calls.append(kwargs['account'])
+        raise AuthenticationError('private-marker')
+    monkeypatch.setattr(server, 'describe_auth_state', inspect)
+    result = server.connection_status(account='work')
+    assert calls == ['work']
+    assert result['auth_status'] == 'unknown' and result['live_access'] == 'not_checked'
+    assert 'private-marker' not in json.dumps(result)

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["flin-ga4-mcp>=0.2.2"]
+# dependencies = ["flin-ga4-mcp>=0.2.3,<0.3"]
 # ///
 """PyPI-backed entry point; uv refreshes this dependency on each server start."""
 

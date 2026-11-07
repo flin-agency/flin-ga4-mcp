@@ -18,7 +18,7 @@ change authors and before/after settings. These are returned to the selected MCP
 Measurement Protocol secretValue fields in change history are redacted.
 
 Report data is processed in memory and returned to the MCP client, without a persistent report
-cache. Tokens remain until you delete the token file/directory documented in README.md.
+cache. Tokens remain until you delete the token file/directory documented in [SUPPORT.md](SUPPORT.md#sign-out-and-remove-local-data).
 Uninstalling the server does not delete tokens. Revoke Google account app access as well if you
 want to invalidate authorization. Deleting local tokens alone does not revoke Google's grant.
 

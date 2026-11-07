@@ -1,0 +1,1153 @@
+{
+  "health_check": {
+    "properties": {
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "title": "health_checkArguments",
+    "type": "object"
+  },
+  "list_properties": {
+    "properties": {
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      },
+      "page_size": {
+        "default": 50,
+        "title": "Page Size",
+        "type": "integer"
+      },
+      "page_token": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Page Token"
+      }
+    },
+    "title": "list_propertiesArguments",
+    "type": "object"
+  },
+  "get_property": {
+    "properties": {
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "title": "get_propertyArguments",
+    "type": "object"
+  },
+  "get_metadata": {
+    "properties": {
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "title": "get_metadataArguments",
+    "type": "object"
+  },
+  "check_compatibility": {
+    "properties": {
+      "metrics": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Metrics",
+        "type": "array"
+      },
+      "dimensions": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Dimensions"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "metrics"
+    ],
+    "title": "check_compatibilityArguments",
+    "type": "object"
+  },
+  "run_report": {
+    "properties": {
+      "start_date": {
+        "title": "Start Date",
+        "type": "string"
+      },
+      "end_date": {
+        "title": "End Date",
+        "type": "string"
+      },
+      "metrics": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Metrics",
+        "type": "array"
+      },
+      "dimensions": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Dimensions"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "dimension_filter": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Dimension Filter"
+      },
+      "metric_filter": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Metric Filter"
+      },
+      "order_bys": {
+        "anyOf": [
+          {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Order Bys"
+      },
+      "limit": {
+        "default": 1000,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+      },
+      "currency_code": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Currency Code"
+      },
+      "keep_empty_rows": {
+        "default": false,
+        "title": "Keep Empty Rows",
+        "type": "boolean"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "start_date",
+      "end_date",
+      "metrics"
+    ],
+    "title": "run_reportArguments",
+    "type": "object"
+  },
+  "run_realtime_report": {
+    "properties": {
+      "metrics": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Metrics"
+      },
+      "dimensions": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Dimensions"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "dimension_filter": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Dimension Filter"
+      },
+      "metric_filter": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Metric Filter"
+      },
+      "order_bys": {
+        "anyOf": [
+          {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Order Bys"
+      },
+      "limit": {
+        "default": 1000,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "minutes_ago": {
+        "default": 29,
+        "title": "Minutes Ago",
+        "type": "integer"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "title": "run_realtime_reportArguments",
+    "type": "object"
+  },
+  "get_summary": {
+    "properties": {
+      "start_date": {
+        "title": "Start Date",
+        "type": "string"
+      },
+      "end_date": {
+        "title": "End Date",
+        "type": "string"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "start_date",
+      "end_date"
+    ],
+    "title": "get_summaryArguments",
+    "type": "object"
+  },
+  "get_traffic_sources": {
+    "properties": {
+      "start_date": {
+        "title": "Start Date",
+        "type": "string"
+      },
+      "end_date": {
+        "title": "End Date",
+        "type": "string"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "limit": {
+        "default": 50,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "start_date",
+      "end_date"
+    ],
+    "title": "get_traffic_sourcesArguments",
+    "type": "object"
+  },
+  "get_top_pages": {
+    "properties": {
+      "start_date": {
+        "title": "Start Date",
+        "type": "string"
+      },
+      "end_date": {
+        "title": "End Date",
+        "type": "string"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "limit": {
+        "default": 50,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "start_date",
+      "end_date"
+    ],
+    "title": "get_top_pagesArguments",
+    "type": "object"
+  },
+  "get_events": {
+    "properties": {
+      "start_date": {
+        "title": "Start Date",
+        "type": "string"
+      },
+      "end_date": {
+        "title": "End Date",
+        "type": "string"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "limit": {
+        "default": 50,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "start_date",
+      "end_date"
+    ],
+    "title": "get_eventsArguments",
+    "type": "object"
+  },
+  "get_property_configuration": {
+    "properties": {
+      "sections": {
+        "items": {
+          "enum": [
+            "data_streams",
+            "key_events",
+            "custom_dimensions",
+            "custom_metrics",
+            "calculated_metrics",
+            "attribution",
+            "data_retention"
+          ],
+          "type": "string"
+        },
+        "title": "Sections",
+        "type": "array"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "page_size": {
+        "default": 50,
+        "title": "Page Size",
+        "type": "integer"
+      },
+      "page_tokens": {
+        "anyOf": [
+          {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Page Tokens"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "sections"
+    ],
+    "title": "get_property_configurationArguments",
+    "type": "object"
+  },
+  "list_property_annotations": {
+    "properties": {
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "filter": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Filter"
+      },
+      "page_size": {
+        "default": 50,
+        "title": "Page Size",
+        "type": "integer"
+      },
+      "page_token": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Page Token"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "title": "list_property_annotationsArguments",
+    "type": "object"
+  },
+  "batch_run_reports": {
+    "properties": {
+      "reports": {
+        "items": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "title": "Reports",
+        "type": "array"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "reports"
+    ],
+    "title": "batch_run_reportsArguments",
+    "type": "object"
+  },
+  "run_funnel_report": {
+    "properties": {
+      "start_date": {
+        "title": "Start Date",
+        "type": "string"
+      },
+      "end_date": {
+        "title": "End Date",
+        "type": "string"
+      },
+      "steps": {
+        "items": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "title": "Steps",
+        "type": "array"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "is_open_funnel": {
+        "default": false,
+        "title": "Is Open Funnel",
+        "type": "boolean"
+      },
+      "funnel_breakdown": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Funnel Breakdown"
+      },
+      "funnel_next_action": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Funnel Next Action"
+      },
+      "segments": {
+        "anyOf": [
+          {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Segments"
+      },
+      "dimension_filter": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Dimension Filter"
+      },
+      "visualization_type": {
+        "default": "STANDARD_FUNNEL",
+        "enum": [
+          "STANDARD_FUNNEL",
+          "TRENDED_FUNNEL"
+        ],
+        "title": "Visualization Type",
+        "type": "string"
+      },
+      "limit": {
+        "default": 1000,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "start_date",
+      "end_date",
+      "steps"
+    ],
+    "title": "run_funnel_reportArguments",
+    "type": "object"
+  },
+  "search_change_history": {
+    "properties": {
+      "ga_account_id": {
+        "title": "Ga Account Id",
+        "type": "string"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "earliest_change_time": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Earliest Change Time"
+      },
+      "latest_change_time": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Latest Change Time"
+      },
+      "actions": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Actions"
+      },
+      "resource_types": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Resource Types"
+      },
+      "actor_emails": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Actor Emails"
+      },
+      "page_size": {
+        "default": 50,
+        "title": "Page Size",
+        "type": "integer"
+      },
+      "page_token": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Page Token"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "ga_account_id"
+    ],
+    "title": "search_change_historyArguments",
+    "type": "object"
+  },
+  "run_access_report": {
+    "properties": {
+      "start_date": {
+        "title": "Start Date",
+        "type": "string"
+      },
+      "end_date": {
+        "title": "End Date",
+        "type": "string"
+      },
+      "dimensions": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Dimensions",
+        "type": "array"
+      },
+      "metrics": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Metrics",
+        "type": "array"
+      },
+      "property_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Property Id"
+      },
+      "ga_account_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Ga Account Id"
+      },
+      "dimension_filter": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Dimension Filter"
+      },
+      "metric_filter": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Metric Filter"
+      },
+      "order_bys": {
+        "anyOf": [
+          {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Order Bys"
+      },
+      "limit": {
+        "default": 1000,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "offset": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+      },
+      "account": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Account"
+      }
+    },
+    "required": [
+      "start_date",
+      "end_date",
+      "dimensions",
+      "metrics"
+    ],
+    "title": "run_access_reportArguments",
+    "type": "object"
+  }
+}

@@ -69,6 +69,10 @@
   },
   "tools": [
     {
+      "name": "connection_status",
+      "description": "Check local setup and actual server version without sign-in or API calls."
+    },
+    {
       "name": "health_check",
       "description": "Check local configuration and saved sign-in status."
     },

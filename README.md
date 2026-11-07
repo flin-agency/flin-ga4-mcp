@@ -1,94 +1,68 @@
 # flin-ga4-mcp
 
-Read-only Google Analytics 4 MCP server for Claude Desktop and other stdio MCP clients.
-Built on the same Python/FastMCP architecture as flin's Search Console and Keyword Planner
-servers: local browser OAuth, per-account token files, `uv`, and GitHub/PyPI releases.
+Google Analytics 4 in Claude Desktop lesen: Berichte, Traffic, Seiten und Ereignisse.
 
-## Quickstart
+## Start auf einem Mac mit Apple Silicon (M1 oder neuer)
 
-1. In a Google Cloud project, enable **Google Analytics Data API** and **Google Analytics Admin API**.
-2. Configure the OAuth consent screen. If the app is External/Testing, add your Google account
-   as a test user. Testing authorizations can expire after seven days.
-3. Create an OAuth client of type **Desktop app** and copy its client ID and client secret.
-4. Your Google account needs access to the GA4 property (Viewer is sufficient for reports).
-5. Clone this repository and add the following to your MCP client's configuration:
+1. **[Desktop-Erweiterung herunterladen](https://github.com/flin-agency/flin-ga4-mcp/releases/latest/download/flin-ga4-mcp.mcpb)**.
+2. In Claude Desktop: **Settings → Desktop app → Extensions → Manage → Advanced settings → Install Extension…**
+   öffnen und die `.mcpb`-Datei wählen (bei älteren Oberflächen: Settings → Extensions).
+3. Aus dem Passwortmanager bzw. vom zuständigen Administrator **Google OAuth Client ID** und
+   **Google OAuth Client Secret** eintragen. Optional: **Default GA4 property ID**, eine numerische ID,
+   keine `G-…`-Mess-ID. Keine Zugangsdaten in den Chat kopieren.
+4. Erweiterung aktivieren. Claude bitten: **„Führe connection_status aus.“** Bei `configured`
+   anschliessend **„Führe list_properties aus.“** Beim ersten Datenaufruf öffnet sich Google im Browser:
+   mit dem berechtigten Google-Konto anmelden und innerhalb von drei Minuten bestätigen.
+5. **Verbindung testen:** Eine zurückgegebene Property auswählen und Claude bitten:
+   **„Führe get_property für die Property-ID … aus.“** Eine erfolgreiche Antwort bestätigt diesen
+   API-Zugriff. `connection_status` selbst bleibt bewusst bei `live_access: not_checked`.
 
-```json
-{
-  "mcpServers": {
-    "flin-ga4-mcp": {
-      "command": "uv",
-      "args": ["run", "--directory", "/absolute/path/to/flin-ga4-mcp", "--locked", "--no-dev", "flin-ga4-mcp"],
-      "env": {
-        "GOOGLE_CLIENT_ID": "your-desktop-oauth-client-id",
-        "GOOGLE_CLIENT_SECRET": "your-desktop-oauth-client-secret",
-        "GOOGLE_GA4_PROPERTY_ID": "123456789"
-      }
-    }
-  }
-}
-```
+Voraussetzung: Der Administrator stellt einen Google-OAuth-Client vom Typ **Desktop app** bereit,
+aktiviert **Analytics Data API** und **Analytics Admin API** und erteilt dem Google-Konto GA4-Zugriff.
+Für Berichte genügt grundsätzlich Viewer; Audit-Funktionen benötigen höhere Rollen.
+Claude verwaltet Python und Abhängigkeiten; ein Terminal ist für die Installation nicht nötig.
+Aktuelles Claude Desktop mit UV-Unterstützung ist erforderlich; Unternehmensrichtlinien können
+Custom-Erweiterungen einschränken. Intel-Mac/Windows-Pakete und andere stdio-MCP-Clients bleiben unterstützt.
 
-Replace the path and credentials. The default property ID is optional. Use the numeric
-**property ID**, not a `G-...` measurement ID or a Google Analytics account ID.
-Restart your MCP client after changing its configuration.
+## Versionen und automatische Updates
 
-Ask the assistant to run `health_check`, then `list_properties`. The first data request
-opens Google sign-in in your browser. Complete it within three minutes. Subsequent calls
-reuse/refresh the saved token. `health_check` never opens the browser or calls Google;
-`ready`/`refreshable` describes local token state, not verified property access.
+- **Erweiterungsversion:** Version des installierten Starters, angezeigt in Claude.
+- **Serverversion:** Tatsächlich geladene Version, sichtbar in `connection_status.server_version`
+  und weiterhin in `health_check.server_version` sowie im Startprotokoll.
+- Ab Starter **0.2.3** werden beim Neustart die neuesten stabilen Versionen **`>=0.2.3,<0.3`** von PyPI
+  geladen; Vorabversionen bleiben ausgeschlossen. Laufende Sitzungen ändern sich nicht.
+  Die Grenze schützt den bestehenden Python-3.12-Startpunkt, Konfigurationsfelder, Tokenpfade und
+  die bisherigen Werkzeug-Schnittstellen. Kompatible Ergänzungen innerhalb `0.2.x` sind erlaubt;
+  eine spätere `0.3`-Reihe wird nicht automatisch übernommen.
+- **Einmaliger Import:** Starter 0.2.1/0.2.2 haben noch keine obere Grenze. Das neue Paket einmal über
+  die bestehende Erweiterung installieren, damit die Grenze auch dort gilt. Extension-ID, Formularfelder
+  und Tokenpfade bleiben gleich; vorhandene Einstellungen übernehmen. Danach benötigen normale
+  `0.2.x`-Serverupdates nur einen Neustart. Starter-/Formular-/Python-Änderungen können erneut einen Import erfordern.
 
-Browser OAuth explicitly enables PKCE and binds the callback to the loopback interface.
-Only `https://www.googleapis.com/auth/analytics.readonly` is requested. No analytics
-settings, events, audiences or permissions can be written by this server.
+Der Cache verkürzt spätere Starts, garantiert aber keinen Offline-Start: PyPI wird weiterhin geprüft.
+Bei einer Störung scheitert der Start sichtbar; es gibt keinen stillen Rückfall auf eine alte Version.
+**[Startprobleme und fester Ersatz-Installer](SUPPORT.md#startup-and-fallback)** beschreibt den bewussten
+Fallback auf die optionale `-fixed.mcpb`-Datei in [GitHub Releases](https://github.com/flin-agency/flin-ga4-mcp/releases).
+Dieser Sonderfall aktualisiert nicht automatisch und braucht beim ersten Start ebenfalls Downloads.
+Das Standardpaket bleibt `flin-ga4-mcp.mcpb`; versionierte Dateien stehen im selben Release.
 
-### Claude Desktop extension
+## Status verstehen
 
-Download **[flin-ga4-mcp.mcpb](https://github.com/flin-agency/flin-ga4-mcp/releases/latest/download/flin-ga4-mcp.mcpb)** — the default installer with automatic PyPI updates.
-The same installer is available with a versioned filename in [GitHub Releases](https://github.com/flin-agency/flin-ga4-mcp/releases).
-It supports Apple Silicon and Intel Macs with a current Claude Desktop version supporting
-MCPB's UV runtime. Python/dependencies are managed by Claude; no terminal setup is needed.
+`connection_status` liest ausschliesslich lokale Einstellungen und den ausgewählten Tokenzustand.
+Es öffnet keinen Browser, erneuert keine Tokens, schreibt keine Dateien und ruft keine Google-API auf.
+Es liefert `configuration_status` (`configured`/`incomplete`), `auth_status`, `live_access` und einen
+konkreten `next_step`. Ohne Token: `unauthenticated`; vorhandene oder unlesbare Tokens: `unknown`.
+Auch ein lokal gültiger Token kann bei Google widerrufen worden sein. Dieser Offline-Status meldet
+niemals `authenticated` oder `live_access: ok` und speichert keine früheren Live-Prüfungen.
+Das bestehende `health_check` samt seinen Feldern bleibt erhalten.
 
-1. Open Claude Desktop → Settings → Desktop app → Extensions → Manage
-   (or Settings → Extensions in the older layout).
-2. Choose **Install Extension…** in the advanced settings and select the downloaded `.mcpb`.
-3. Enter your Google Desktop OAuth client ID, client secret and optional numeric GA4 property ID.
-4. Enable the extension and ask Claude to run `health_check`, then `list_properties`.
-5. Complete Google sign-in in your browser when the first data tool opens it.
-
-You still need your own Google OAuth client, the two enabled Analytics APIs and GA4 access
-as described above. An organization-managed Claude installation may restrict custom extensions.
-The package is not code-signed; `SHA256SUMS` is included in the release for download integrity.
-The default installer contains a small launcher. On every server start, uv checks PyPI and
-installs the newest compatible stable `flin-ga4-mcp` release. **Restart Claude Desktop to
-apply new server versions; no new extension installation is needed for server updates.**
-A running session keeps its version until it restarts. `health_check.server_version` and the
-startup log show the server version actually loaded from PyPI, independently of the installer
-version displayed by Claude. New tools are discovered through MCP at startup.
-
-If you installed the **fixed 0.2.1 installer**, install this default bundle over it **once**
-(same extension ID). Keep your OAuth settings; existing tokens use the same storage paths.
-The old `0.2.1-auto-update.mcpb` already receives new compatible server versions from PyPI.
-
-Internet access is required to check/download updates. If PyPI is unavailable, startup can
-fail; there is no silent fallback to an outdated server. Future publisher releases and their
-resolved dependencies are trusted automatically. Changes to the launcher, install form or
-required Python runtime can still require a new extension; normal server/tool fixes do not.
-Every release is tested through this Python 3.12 launcher before the GitHub download appears.
-
-For an intentionally fixed version, choose the optional `flin-ga4-mcp-0.2.2-fixed.mcpb`.
-That edition includes the server and `uv.lock` and does not update from PyPI.
-
-Build the default installer with `uv run python scripts/build_mcpb.py`; add `--fixed` for
-the fixed edition. The updater uses [uv script dependencies](https://docs.astral.sh/uv/guides/scripts/)
-and `--upgrade-package flin-ga4-mcp`, which refreshes that package's index information.
-For other MCP clients, use `uvx --upgrade-package flin-ga4-mcp flin-ga4-mcp` with the same
-OAuth environment variables, or `uvx flin-ga4-mcp@0.2.2` to select a fixed release.
+[Datenschutz](PRIVACY.md) · [Sicherheit](SECURITY.md) · [Hilfe](SUPPORT.md)
 
 ## Tools
 
 | Tool | Purpose |
 | --- | --- |
+| `connection_status` | Safe local setup status and actual running server version |
 | `health_check` | Local configuration and authentication state |
 | `list_properties` | Accessible GA accounts/properties, with page tokens |
 | `get_property` | Property details, timezone, currency and tier |
@@ -107,7 +81,7 @@ OAuth environment variables, or `uvx flin-ga4-mcp@0.2.2` to select a fixed relea
 | `search_change_history` | Account/property configuration changes (appropriate Editor/Administrator access) |
 | `run_access_report` | Property/account data-access audit (Administrator required) |
 
-All 17 tools remain read-only. Data tools accept `account`, a local login alias (e.g. `work`), and property-based tools
+All 18 tools remain read-only. Data tools accept `account`, a local login alias (e.g. `work`), and property-based tools
 accept `property_id` (numeric or `properties/123456789`). Omitting `account` selects the
 default token. An alias is **not** a Google Analytics account ID. On its first call, each
 new alias opens a separate login. Named tokens cannot alias the default file (`token` is
@@ -292,6 +266,45 @@ and sign in again to change the selected Google account or OAuth client.
 
 See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) and [SUPPORT.md](SUPPORT.md).
 
+## Administrator setup and manual MCP configuration
+
+1. In a Google Cloud project, enable **Google Analytics Data API** and **Google Analytics Admin API**.
+2. Configure the OAuth consent screen. If the app is External/Testing, add your Google account
+   as a test user. Testing authorizations can expire after seven days.
+3. Create an OAuth client of type **Desktop app** and copy its client ID and client secret.
+4. Your Google account needs access to the GA4 property (Viewer is sufficient for reports).
+5. Clone this repository and add the following to your MCP client's configuration:
+
+```json
+{
+  "mcpServers": {
+    "flin-ga4-mcp": {
+      "command": "uv",
+      "args": ["run", "--directory", "/absolute/path/to/flin-ga4-mcp", "--locked", "--no-dev", "flin-ga4-mcp"],
+      "env": {
+        "GOOGLE_CLIENT_ID": "your-desktop-oauth-client-id",
+        "GOOGLE_CLIENT_SECRET": "your-desktop-oauth-client-secret",
+        "GOOGLE_GA4_PROPERTY_ID": "123456789"
+      }
+    }
+  }
+}
+```
+
+Replace the path and credentials. The default property ID is optional. Use the numeric
+**property ID**, not a `G-...` measurement ID or a Google Analytics account ID.
+Restart your MCP client after changing its configuration.
+
+Ask the assistant to run `health_check`, then `list_properties`. The first data request
+opens Google sign-in in your browser. Complete it within three minutes. Subsequent calls
+reuse/refresh the saved token. `health_check` never opens the browser or calls Google;
+`ready`/`refreshable` describes local token state, not verified property access.
+
+Browser OAuth explicitly enables PKCE and binds the callback to the loopback interface.
+Only `https://www.googleapis.com/auth/analytics.readonly` is requested. No analytics
+settings, events, audiences or permissions can be written by this server.
+
+
 ## Development
 
 ```bash
@@ -310,7 +323,7 @@ uv run python scripts/build_mcpb.py --fixed
 # Before publishing: test the fixed bundle; pytest tests auto-upgrades using local wheels.
 uv run python scripts/check_mcpb.py --fixed-only dist/mcpb/*.mcpb
 # After publishing to PyPI: test the real default updater against the expected version.
-uv run python scripts/check_mcpb.py --expected-version 0.2.2 dist/mcpb/flin-ga4-mcp.mcpb
+uv run python scripts/check_mcpb.py --expected-version 0.2.3 dist/mcpb/flin-ga4-mcp.mcpb
 ```
 
 `.env` is loaded only when explicitly passed with `--env-file`. Never commit credentials.

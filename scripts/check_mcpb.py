@@ -32,10 +32,10 @@ async def check_bundle(bundle: Path, *, fixed_only: bool = False, expected_versi
         config = manifest['server']['mcp_config']
         params = StdioServerParameters(
             command=config['command'],
-            args=[arg.replace('${__dirname}', str(root)) for arg in config['args']], env=env,
+            args=[arg.replace('${__dirname}', str(root)) for arg in config['args']], env=env, cwd=str(root),
         )
         async with stdio_client(params) as (read, write):
-            async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=120)) as session:
+            async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=300)) as session:
                 await session.initialize()
                 listing = await session.list_tools()
                 actual = {t.name for t in listing.tools}
@@ -48,6 +48,12 @@ async def check_bundle(bundle: Path, *, fixed_only: bool = False, expected_versi
                 actual_version = result.structuredContent.get('server_version')
                 if expected_version is not None and actual_version != expected_version:
                     raise RuntimeError(f'Expected server {expected_version}, received {actual_version}')
+                status = await session.call_tool('connection_status', {})
+                data = status.structuredContent
+                if status.isError or data['configuration_status'] != 'incomplete' or data['live_access'] != 'not_checked':
+                    raise RuntimeError('Safe connection status check failed')
+                if data['auth_status'] != 'unknown' or data['server_version'] != actual_version:
+                    raise RuntimeError('Connection status must report the running version without claiming authentication')
         print(f'Bundle startup, tool discovery and offline health check passed: {bundle.name} (server {actual_version})')
 
 

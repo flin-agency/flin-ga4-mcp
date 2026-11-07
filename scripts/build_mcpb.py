@@ -69,7 +69,8 @@ def stage_bundle(root: Path, destination: Path, *, tag: str | None = None, auto_
     if auto_update:
         manifest["long_description"] += (
             " This edition checks PyPI at every server start and runs the newest compatible stable "
-            "flin-ga4-mcp release. Restart Claude Desktop to apply updates. Internet access is required."
+            "flin-ga4-mcp release within 0.2.x (>=0.2.3,<0.3). Restart Claude Desktop to apply updates. "
+            "Internet access is required; there is no automatic offline fallback. See SUPPORT.md."
         )
         manifest["tools_generated"] = True
         manifest["server"]["mcp_config"]["args"] = [

@@ -323,7 +323,7 @@ uv run python scripts/build_mcpb.py --fixed
 # Before publishing: test the fixed bundle; pytest tests auto-upgrades using local wheels.
 uv run python scripts/check_mcpb.py --fixed-only dist/mcpb/*.mcpb
 # After publishing to PyPI: test the real default updater against the expected version.
-uv run python scripts/check_mcpb.py --expected-version 0.2.3 dist/mcpb/flin-ga4-mcp.mcpb
+uv run python scripts/check_mcpb.py --expected-version 0.2.4 dist/mcpb/flin-ga4-mcp.mcpb
 ```
 
 `.env` is loaded only when explicitly passed with `--env-file`. Never commit credentials.

@@ -9,7 +9,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from . import analytics, __version__
-from .auth import AuthenticationError, AuthenticationRequiredError, describe_auth_state
+from .auth import AuthenticationError, AuthenticationRequiredError, describe_auth_state, google_login_status as _google_login_status, start_google_login as _start_google_login
 from .config import ConfigurationError, load_settings, missing_required_env_vars
 
 mcp = FastMCP(
@@ -17,7 +17,8 @@ mcp = FastMCP(
     instructions=(
         "Read-only Google Analytics 4 server. Start with connection_status and list_properties. "
         "Choose a numeric property ID; account selects a local Google-login alias, not a GA account ID. "
-        "The first data call may open Google sign-in and save a local token. "
+        "When sign-in is needed, call start_google_login, present its authorization_url only to the user, "
+        "and wait for the user to choose their Google account before checking google_login_status. "
         "Use get_metadata/check_compatibility before custom reports. All report metric values are "
         "strings preserving precision; inspect metricHeaders for types and metadata for timezone, "
         "currency, thresholding, sampling and data loss. Follow nextPageToken/nextOffset for more rows. "
@@ -38,7 +39,7 @@ def _tool_error(exc: Exception) -> ToolError:
             "Named accounts must not refer to the default token file; omit account to use it."
         )
     elif isinstance(exc, AuthenticationRequiredError):
-        message = "oauth_required: Sign in to the selected Google account and try again."
+        message = "oauth_required: Run start_google_login for the selected alias, open its URL, check google_login_status and try again."
     elif isinstance(exc, AuthenticationError):
         message = (
             "authentication_failed: Check the saved credentials and token storage. "
@@ -47,7 +48,7 @@ def _tool_error(exc: Exception) -> ToolError:
     elif isinstance(exc, HttpError):
         status = exc.resp.status
         if status == 401:
-            message = "oauth_required: Google rejected the credentials. Sign in again."
+            message = "oauth_required: Google rejected the credentials. Run start_google_login again."
         elif status == 403:
             message = (
                 "permission_denied: Google denied the request. "
@@ -74,7 +75,7 @@ def _tool_error(exc: Exception) -> ToolError:
 
 
 
-def _tool(title: str, *, external: bool = True, permission_hint: str | None = None):
+def _tool(title: str, *, external: bool = True, permission_hint: str | None = None, auth: bool = False):
     def decorate(func):
         @wraps(func)
         def guarded(*args, **kwargs):
@@ -86,8 +87,8 @@ def _tool(title: str, *, external: bool = True, permission_hint: str | None = No
                     error = ToolError(f"{error} {permission_hint}")
                 raise error from None
         return mcp.tool(annotations=ToolAnnotations(
-            title=title, readOnlyHint=True, destructiveHint=False,
-            idempotentHint=True, openWorldHint=external,
+            title=title, readOnlyHint=not auth, destructiveHint=False,
+            idempotentHint=not auth, openWorldHint=external,
         ))(guarded)
     return decorate
 
@@ -144,12 +145,29 @@ def connection_status(account: str | None = None) -> dict[str, Any]:
         return result
     if not state["has_token_file"]:
         result["auth_status"] = "unauthenticated"
-        result["next_step"] = "Run list_properties and complete Google sign-in in your browser."
+        result["next_step"] = "Run start_google_login, open its URL in your browser, then check google_login_status."
     elif state["status"] == "invalid_token_file":
-        result["next_step"] = "Check token permissions or remove the selected invalid token, then run list_properties to sign in again."
+        result["next_step"] = "Check token permissions or remove the selected invalid token, then run start_google_login to sign in again."
     else:
         result["next_step"] = "Run list_properties, then get_property with your property ID to verify current Google access."
     return result
+
+
+@_tool("Start Google sign-in", external=False, auth=True)
+def start_google_login(account: str | None = None) -> dict[str, Any]:
+    """Return an expiring Google OAuth URL, without launching a browser or waiting.
+
+    Show the authorization_url only to the user. They should open it on the
+    same computer, select the intended Google account, then check sign-in status.
+    A stored token is replaced only after successful authorization.
+    """
+    return _start_google_login(account)
+
+
+@_tool("Check Google sign-in", external=False)
+def google_login_status(login_id: str) -> dict[str, Any]:
+    """Check a sign-in started by start_google_login; returns no URL or token."""
+    return _google_login_status(login_id)
 
 
 @_tool("List GA4 properties")
@@ -157,7 +175,7 @@ def list_properties(account: str | None = None, page_size: int = 50,
                     page_token: str | None = None) -> dict[str, Any]:
     """List accessible GA accounts and properties. Follow nextPageToken until null.
 
-    account is a local Google-login alias. First data call opens browser OAuth if needed.
+    account is a local Google-login alias. If needed, sign in with start_google_login first.
     page_size counts GA accounts (1–200), each with its propertySummaries.
     """
     return analytics.list_properties(account=account, page_size=page_size, page_token=page_token)

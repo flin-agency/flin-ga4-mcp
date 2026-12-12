@@ -3,7 +3,7 @@
   "name": "flin-ga4-mcp",
   "display_name": "flin GA4",
   "description": "Explore Google Analytics 4 reports, traffic, pages and realtime activity with read-only access.",
-  "long_description": "Connect Google Analytics 4 to Claude Desktop. Requires a Google Cloud Desktop OAuth client with Analytics Data and Admin APIs enabled. Browser sign-in opens on the first data call. Tokens stay locally; report requests go to Google and results return to Claude. No Analytics write operations are exposed.",
+  "long_description": "Connect Google Analytics 4 to Claude Desktop. Requires a Google Cloud Desktop OAuth client with Analytics Data and Admin APIs enabled. Run start_google_login for an account-selection link, then google_login_status. Tokens stay locally; report requests go to Google and results return to Claude. No Analytics write operations are exposed.",
   "author": {
     "name": "flin GmbH",
     "email": "flin@flin.agency",
@@ -68,6 +68,14 @@
     }
   },
   "tools": [
+    {
+      "name": "start_google_login",
+      "description": "Return a short-lived Google account selection link. No browser opens automatically."
+    },
+    {
+      "name": "google_login_status",
+      "description": "Check whether manual Google sign-in has completed."
+    },
     {
       "name": "connection_status",
       "description": "Check local setup and actual server version without sign-in or API calls."

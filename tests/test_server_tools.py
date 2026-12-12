@@ -17,7 +17,7 @@ from flin_ga4_mcp import server
 from flin_ga4_mcp import __version__
 
 
-TOOLS = {'connection_status', 'health_check', 'list_properties', 'get_property', 'get_metadata', 'check_compatibility',
+TOOLS = {'start_google_login', 'google_login_status', 'connection_status', 'health_check', 'list_properties', 'get_property', 'get_metadata', 'check_compatibility',
          'run_report', 'run_realtime_report', 'get_summary', 'get_traffic_sources', 'get_top_pages', 'get_events', 'get_property_configuration', 'list_property_annotations',
          'batch_run_reports', 'run_funnel_report', 'search_change_history', 'run_access_report'}
 
@@ -80,9 +80,9 @@ def test_actual_stdio_protocol_and_tool_schemas(tmp_path):
                 listing = await session.list_tools()
                 assert {tool.name for tool in listing.tools} == TOOLS
                 for tool in listing.tools:
-                    assert tool.annotations.readOnlyHint is True
+                    assert tool.annotations.readOnlyHint is (tool.name != "start_google_login")
                     assert tool.annotations.destructiveHint is False
-                    assert tool.annotations.openWorldHint is (tool.name not in {'health_check', 'connection_status'})
+                    assert tool.annotations.openWorldHint is (tool.name not in {'health_check', 'connection_status', 'start_google_login', 'google_login_status'})
                 report = next(t for t in listing.tools if t.name == 'run_report')
                 assert set(report.inputSchema['required']) == {'start_date', 'end_date', 'metrics'}
                 result = await session.call_tool('health_check', {})

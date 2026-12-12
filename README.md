@@ -11,8 +11,11 @@ Google Analytics 4 in Claude Desktop lesen: Berichte, Traffic, Seiten und Ereign
    **Google OAuth Client Secret** eintragen. Optional: **Default GA4 property ID**, eine numerische ID,
    keine `G-…`-Mess-ID. Keine Zugangsdaten in den Chat kopieren.
 4. Erweiterung aktivieren. Claude bitten: **„Führe connection_status aus.“** Bei `configured`
-   anschliessend **„Führe list_properties aus.“** Beim ersten Datenaufruf öffnet sich Google im Browser:
-   mit dem berechtigten Google-Konto anmelden und innerhalb von drei Minuten bestätigen.
+   ohne gespeicherten Login **„Führe start_google_login aus und zeige mir die authorization_url.“**
+   Öffne den Link innerhalb von drei Minuten selbst im gewünschten Browserprofil **auf diesem
+   Computer**, wähle das passende Google-Konto und bestätige die Berechtigung. Der MCP
+   öffnet keinen Browser. Frage danach mit `google_login_status` und der erhaltenen
+   `login_id` nach, dann erst `list_properties` ausführen.
 5. **Verbindung testen:** Eine zurückgegebene Property auswählen und Claude bitten:
    **„Führe get_property für die Property-ID … aus.“** Eine erfolgreiche Antwort bestätigt diesen
    API-Zugriff. `connection_status` selbst bleibt bewusst bei `live_access: not_checked`.
@@ -81,10 +84,9 @@ Das bestehende `health_check` samt seinen Feldern bleibt erhalten.
 | `search_change_history` | Account/property configuration changes (appropriate Editor/Administrator access) |
 | `run_access_report` | Property/account data-access audit (Administrator required) |
 
-All 18 tools remain read-only. Data tools accept `account`, a local login alias (e.g. `work`), and property-based tools
+All GA4 data tools remain read-only. Data tools accept `account`, a local login alias (e.g. `work`), and property-based tools
 accept `property_id` (numeric or `properties/123456789`). Omitting `account` selects the
-default token. An alias is **not** a Google Analytics account ID. On its first call, each
-new alias opens a separate login. Named tokens cannot alias the default file (`token` is
+default token. An alias is **not** a Google Analytics account ID. Use `start_google_login(account="work")` to connect a new alias or switch its Google account. An existing token is only replaced after successful sign-in. Named tokens cannot alias the default file (`token` is
 reserved in the default layout); names permit letters, numbers, `_`, `-` and `.`.
 
 ### Examples
@@ -261,8 +263,8 @@ Token reads reject symlinks, hard links, non-regular files and files readable by
 Cached credentials must match the configured OAuth client and carry only the read-only scope.
 If upgrading with a manually copied token, use owner-only permissions (`chmod 600` on the
 specific token file), or delete it and sign in again.
-Do not share token directories between different MCP services. Delete the relevant token
-and sign in again to change the selected Google account or OAuth client.
+Do not share token directories between different MCP services. Use `start_google_login` for a
+new Google account or OAuth client; the saved token changes only after successful sign-in.
 
 See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) and [SUPPORT.md](SUPPORT.md).
 
@@ -295,9 +297,7 @@ Replace the path and credentials. The default property ID is optional. Use the n
 **property ID**, not a `G-...` measurement ID or a Google Analytics account ID.
 Restart your MCP client after changing its configuration.
 
-Ask the assistant to run `health_check`, then `list_properties`. The first data request
-opens Google sign-in in your browser. Complete it within three minutes. Subsequent calls
-reuse/refresh the saved token. `health_check` never opens the browser or calls Google;
+Ask the assistant to run `health_check`. For a new login, call `start_google_login`, open the returned link on the same computer, and check `google_login_status` with the returned `login_id`. Then call `list_properties`. Open the link within three minutes. Subsequent calls reuse/refresh the saved token. `health_check` never opens the browser or calls Google;
 `ready`/`refreshable` describes local token state, not verified property access.
 
 Browser OAuth explicitly enables PKCE and binds the callback to the loopback interface.
@@ -342,7 +342,7 @@ read-only tools and sanitizes errors. Stdout is reserved for the MCP protocol.
 ## Troubleshooting
 
 - `missing_configuration`: set both OAuth variables; whitespace-only values are rejected.
-- `oauth_required`: run a data tool and complete browser login; remove a revoked token if necessary.
+- `oauth_required`: use `start_google_login`, open the link on the MCP computer, and check `google_login_status` before retrying.
 - `authentication_failed`: inspect local token JSON/permissions; delete a corrupt token to sign in again.
 - `permission_denied`: check property access, both enabled APIs, read-only scope and quota.
 - `invalid_arguments` / `google_request_failed`: confirm property ID, dates, API names,
